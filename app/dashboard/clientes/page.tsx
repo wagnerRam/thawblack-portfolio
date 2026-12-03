@@ -1,10 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient } from "@/utils/supabase/client";
-
-const supabase = createClient();
+import { useMemo, useState, type FormEvent } from "react";
 
 type AppointmentItem = {
   id: string;
@@ -19,19 +16,8 @@ type Appointment = {
   start_at: string;
   end_at: string | null;
   notes: string | null;
-  professional: {
-    name: string;
-  } | null;
+  professional: { name: string } | null;
   items: AppointmentItem[];
-};
-
-type Client = {
-  id: string;
-  name: string;
-  phone: string;
-  email: string | null;
-  created_at: string;
-  appointments: Appointment[] | null;
 };
 
 type ClientView = {
@@ -49,8 +35,10 @@ type ClientView = {
 function normalizePhone(phone: string) {
   let digits = phone.replace(/\D/g, "");
 
-  // Remove o código do Brasil quando o cliente informar +55 ou 55.
-  if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
+  if (
+    (digits.length === 12 || digits.length === 13) &&
+    digits.startsWith("55")
+  ) {
     digits = digits.slice(2);
   }
 
@@ -61,11 +49,17 @@ function formatPhone(phone: string) {
   const digits = normalizePhone(phone);
 
   if (digits.length === 11) {
-    return digits.replace(/^(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3");
+    return digits.replace(
+      /^(\d{2})(\d{5})(\d{4})$/,
+      "($1) $2-$3"
+    );
   }
 
   if (digits.length === 10) {
-    return digits.replace(/^(\d{2})(\d{4})(\d{4})$/, "($1) $2-$3");
+    return digits.replace(
+      /^(\d{2})(\d{4})(\d{4})$/,
+      "($1) $2-$3"
+    );
   }
 
   return phone;
@@ -75,9 +69,12 @@ function formatPhoneInput(value: string) {
   const digits = normalizePhone(value).slice(0, 11);
 
   if (!digits) return "";
-
   if (digits.length <= 2) return `(${digits}`;
-  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+
+  if (digits.length <= 6) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  }
+
   if (digits.length <= 10) {
     return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
   }
@@ -110,106 +107,212 @@ function isCompleted(status: string) {
   return status.toLowerCase() === "completed";
 }
 
+function formatStatus(status: string) {
+  const statuses: Record<string, string> = {
+    completed: "Concluído",
+    confirmed: "Confirmado",
+    in_progress: "Em andamento",
+    cancelled: "Cancelado",
+    no_show: "Não compareceu",
+  };
+
+  return statuses[status] ?? status;
+}
+
 function getAppointmentTotal(appointment: Appointment) {
-  return (appointment.items ?? []).reduce(
+  return appointment.items.reduce(
     (total, item) => total + Number(item.price_snapshot || 0),
     0
   );
 }
 
+function createClientView(
+  id: string,
+  name: string,
+  phone: string,
+  appointments: Appointment[]
+): ClientView {
+  const sortedAppointments = [...appointments].sort(
+    (a, b) =>
+      new Date(b.start_at).getTime() -
+      new Date(a.start_at).getTime()
+  );
+
+  const completed = sortedAppointments.filter((appointment) =>
+    isCompleted(appointment.status)
+  );
+
+  return {
+    id,
+    name,
+    phone,
+    email: null,
+    appointments: sortedAppointments,
+    totalAppointments: sortedAppointments.length,
+    completedCount: completed.length,
+    totalSpent: completed.reduce(
+      (total, appointment) =>
+        total + getAppointmentTotal(appointment),
+      0
+    ),
+    lastAppointment: sortedAppointments[0] ?? null,
+  };
+}
+
+const demoClients: ClientView[] = [
+  createClientView("client-1", "Rafael Martins", "11987654321", [
+    {
+      id: "appointment-1",
+      status: "completed",
+      start_at: "2026-12-02T14:00:00-03:00",
+      end_at: "2026-12-02T14:40:00-03:00",
+      notes: null,
+      professional: { name: "Thaw" },
+      items: [
+        {
+          id: "item-1",
+          service_name: "Corte masculino",
+          price_snapshot: 45,
+          duration_snapshot: 40,
+        },
+      ],
+    },
+    {
+      id: "appointment-2",
+      status: "completed",
+      start_at: "2026-11-18T15:00:00-03:00",
+      end_at: "2026-11-18T15:40:00-03:00",
+      notes: null,
+      professional: { name: "Thaw" },
+      items: [
+        {
+          id: "item-2",
+          service_name: "Corte masculino",
+          price_snapshot: 45,
+          duration_snapshot: 40,
+        },
+      ],
+    },
+    {
+      id: "appointment-3",
+      status: "completed",
+      start_at: "2026-11-04T16:00:00-03:00",
+      end_at: "2026-11-04T16:40:00-03:00",
+      notes: null,
+      professional: { name: "Otávio" },
+      items: [
+        {
+          id: "item-3",
+          service_name: "Corte + Barba",
+          price_snapshot: 75,
+          duration_snapshot: 60,
+        },
+      ],
+    },
+  ]),
+  createClientView("client-2", "Lucas Ferreira", "11976543210", [
+    {
+      id: "appointment-4",
+      status: "completed",
+      start_at: "2026-12-01T16:00:00-03:00",
+      end_at: "2026-12-01T16:50:00-03:00",
+      notes: null,
+      professional: { name: "Otávio" },
+      items: [
+        {
+          id: "item-4",
+          service_name: "Corte + Barba",
+          price_snapshot: 75,
+          duration_snapshot: 50,
+        },
+      ],
+    },
+    {
+      id: "appointment-5",
+      status: "completed",
+      start_at: "2026-11-10T11:00:00-03:00",
+      end_at: "2026-11-10T11:40:00-03:00",
+      notes: null,
+      professional: { name: "Otávio" },
+      items: [
+        {
+          id: "item-5",
+          service_name: "Corte masculino",
+          price_snapshot: 45,
+          duration_snapshot: 40,
+        },
+      ],
+    },
+  ]),
+  createClientView("client-3", "Pedro Henrique", "11965432109", [
+    {
+      id: "appointment-6",
+      status: "completed",
+      start_at: "2026-11-28T10:00:00-03:00",
+      end_at: "2026-11-28T10:30:00-03:00",
+      notes: null,
+      professional: { name: "Thaw" },
+      items: [
+        {
+          id: "item-6",
+          service_name: "Barba",
+          price_snapshot: 35,
+          duration_snapshot: 30,
+        },
+      ],
+    },
+  ]),
+  createClientView("client-4", "Matheus Costa", "11954321098", [
+    {
+      id: "appointment-7",
+      status: "confirmed",
+      start_at: "2026-12-05T13:00:00-03:00",
+      end_at: "2026-12-05T13:40:00-03:00",
+      notes: null,
+      professional: { name: "Otávio" },
+      items: [
+        {
+          id: "item-7",
+          service_name: "Corte masculino",
+          price_snapshot: 45,
+          duration_snapshot: 40,
+        },
+      ],
+    },
+  ]),
+  createClientView("client-5", "Gabriel Souza", "11943210987", [
+    {
+      id: "appointment-8",
+      status: "completed",
+      start_at: "2026-11-25T17:00:00-03:00",
+      end_at: "2026-11-25T17:40:00-03:00",
+      notes: null,
+      professional: { name: "Thaw" },
+      items: [
+        {
+          id: "item-8",
+          service_name: "Corte masculino",
+          price_snapshot: 45,
+          duration_snapshot: 40,
+        },
+      ],
+    },
+  ]),
+  createClientView("client-6", "André Oliveira", "11932109876", []),
+];
+
 export default function ClientesPage() {
-  const [clients, setClients] = useState<ClientView[]>([]);
+  const [clients, setClients] = useState<ClientView[]>(demoClients);
   const [search, setSearch] = useState("");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(
+    null
+  );
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  const loadClients = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    const { data, error: queryError } = await supabase
-      .from("clients")
-      .select(`
-        id,
-        name,
-        phone,
-        email,
-        created_at,
-        appointments (
-          id,
-          status,
-          start_at,
-          end_at,
-          notes,
-          professional:professionals (
-            name
-          ),
-          items:appointment_items (
-            id,
-            service_name,
-            price_snapshot,
-            duration_snapshot
-          )
-        )
-      `)
-      .order("name", { ascending: true });
-
-    if (queryError) {
-      console.error("Erro ao carregar clientes:", queryError);
-      setError(
-        "Não foi possível carregar os clientes. Verifique as permissões do Supabase."
-      );
-      setLoading(false);
-      return;
-    }
-
-    const databaseClients = (data ?? []) as unknown as Client[];
-
-    const formattedClients: ClientView[] = databaseClients.map((client) => {
-      const appointments = [...(client.appointments ?? [])].sort(
-        (a, b) =>
-          new Date(b.start_at).getTime() -
-          new Date(a.start_at).getTime()
-      );
-
-      const completedAppointments = appointments.filter((appointment) =>
-        isCompleted(appointment.status)
-      );
-
-      const totalSpent = completedAppointments.reduce(
-        (total, appointment) =>
-          total + getAppointmentTotal(appointment),
-        0
-      );
-
-      return {
-        id: client.id,
-        name: client.name,
-        phone: client.phone,
-        email: client.email,
-        appointments,
-        totalAppointments: appointments.length,
-        completedCount: completedAppointments.length,
-        totalSpent,
-        lastAppointment: appointments[0] ?? null,
-      };
-    });
-
-    setClients(formattedClients);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    loadClients();
-  }, [loadClients]);
 
   const filteredClients = useMemo(() => {
     const term = search.toLowerCase().trim();
@@ -242,9 +345,15 @@ export default function ClientesPage() {
     (client) => client.totalAppointments === 0
   ).length;
 
-  async function saveClient(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function openNewClient() {
+    setName("");
+    setPhone("");
+    setError("");
+    setModalOpen(true);
+  }
 
+  function saveClient(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setError("");
 
     const cleanName = name.trim();
@@ -260,22 +369,7 @@ export default function ClientesPage() {
       return;
     }
 
-    // Consulta novamente o banco antes de inserir. Assim não dependemos
-    // apenas da lista que está carregada na tela.
-    setSaving(true);
-
-    const { data: databaseClients, error: duplicateCheckError } = await supabase
-      .from("clients")
-      .select("id, name, phone");
-
-    if (duplicateCheckError) {
-      console.error("Erro ao verificar telefone:", duplicateCheckError);
-      setError("Não foi possível verificar se esse telefone já está cadastrado. Tente novamente.");
-      setSaving(false);
-      return;
-    }
-
-    const existingClient = (databaseClients ?? []).find(
+    const existingClient = clients.find(
       (client) => normalizePhone(client.phone) === cleanPhone
     );
 
@@ -283,55 +377,30 @@ export default function ClientesPage() {
       setError(
         `Este telefone já está cadastrado para ${existingClient.name}.`
       );
-      setSaving(false);
       return;
     }
 
-    const { error: insertError } = await supabase
-      .from("clients")
-      .insert({
-        name: cleanName,
-        phone: cleanPhone,
-      });
+    const newClient = createClientView(
+      `demo-${Date.now()}`,
+      cleanName,
+      cleanPhone,
+      []
+    );
 
-    if (insertError) {
-      // Exibe os detalhes do erro retornado pelo Supabase no Console.
-      console.error("Erro ao cadastrar cliente:", {
-        message: insertError.message,
-        code: insertError.code,
-        details: insertError.details,
-        hint: insertError.hint,
-        properties: Object.getOwnPropertyNames(insertError),
-      });
-
-      setError(
-        insertError.message || "Erro desconhecido ao cadastrar cliente."
-      );
-
-      setSaving(false);
-      return;
-    }
+    setClients((current) =>
+      [...current, newClient].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR")
+      )
+    );
 
     setName("");
     setPhone("");
     setModalOpen(false);
-    setSaving(false);
-
-    await loadClients();
-  }
-
-  if (loading) {
-    return (
-      <div className="p-8 text-sm text-[var(--dashboard-text)]">
-        Carregando clientes...
-      </div>
-    );
   }
 
   return (
     <div className="min-h-screen bg-[var(--dashboard-bg)] p-4 text-[var(--dashboard-text)] sm:p-6 lg:p-8">
       <div className="mx-auto max-w-[1500px] space-y-6">
-
         {/* CABEÇALHO */}
 
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -350,10 +419,7 @@ export default function ClientesPage() {
           </div>
 
           <button
-            onClick={() => {
-              setError("");
-              setModalOpen(true);
-            }}
+            onClick={openNewClient}
             className="flex items-center justify-center gap-2 rounded-xl bg-[#343434] px-5 py-3 font-semibold text-white transition hover:bg-[#4A4A4A]"
           >
             <span className="text-xl">+</span>
@@ -361,19 +427,12 @@ export default function ClientesPage() {
           </button>
         </header>
 
-        {/* ERROS */}
+        {/* AVISO DE DEMONSTRAÇÃO */}
 
-        {error && !modalOpen && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
-            {error}
-            <button
-              onClick={loadClients}
-              className="ml-3 underline"
-            >
-              Tentar novamente
-            </button>
-          </div>
-        )}
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-600">
+          Ambiente demonstrativo: os clientes e históricos são fictícios.
+          Os cadastros realizados ficam apenas nesta sessão.
+        </div>
 
         {/* INDICADORES */}
 
@@ -454,15 +513,11 @@ export default function ClientesPage() {
               </div>
 
               <h3 className="mt-4 font-semibold">
-                {search
-                  ? "Nenhum cliente encontrado"
-                  : "Nenhum cliente cadastrado"}
+                Nenhum cliente encontrado
               </h3>
 
               <p className="mx-auto mt-2 max-w-md text-sm opacity-60">
-                {search
-                  ? "Tente buscar por outro nome ou telefone."
-                  : "Os clientes aparecerão aqui quando forem cadastrados ou realizarem agendamentos."}
+                Tente buscar por outro nome ou telefone.
               </p>
             </div>
           ) : (
@@ -474,8 +529,12 @@ export default function ClientesPage() {
                     <th className="px-5 py-4 font-medium">Telefone</th>
                     <th className="px-5 py-4 font-medium">Cortes</th>
                     <th className="px-5 py-4 font-medium">Total gasto</th>
-                    <th className="px-5 py-4 font-medium">Último agendamento</th>
-                    <th className="px-5 py-4 text-right font-medium">Ação</th>
+                    <th className="px-5 py-4 font-medium">
+                      Último agendamento
+                    </th>
+                    <th className="px-5 py-4 text-right font-medium">
+                      Ação
+                    </th>
                   </tr>
                 </thead>
 
@@ -528,7 +587,7 @@ export default function ClientesPage() {
                       <td className="px-5 py-4 text-right">
                         <button
                           onClick={() => setSelectedClientId(client.id)}
-                          className="rounded-lg border border-[var(--dashboard-border)] px-3 py-2 text-sm transition hover:border-[#858580] hover:text-[#555550]"
+                          className="rounded-lg border border-[var(--dashboard-border)] px-3 py-2 text-sm transition hover:border-[#858580] hover:text-[#858580]"
                         >
                           Histórico
                         </button>
@@ -548,7 +607,7 @@ export default function ClientesPage() {
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) {
+            if (event.target === event.currentTarget) {
               setModalOpen(false);
             }
           }}
@@ -564,13 +623,12 @@ export default function ClientesPage() {
                 </h2>
 
                 <p className="mt-1 text-sm opacity-60">
-                  Cadastro para clientes presenciais.
+                  Cadastro demonstrativo de clientes presenciais.
                 </p>
               </div>
 
               <button
                 type="button"
-                disabled={saving}
                 onClick={() => setModalOpen(false)}
                 className="text-xl opacity-60 hover:opacity-100"
                 aria-label="Fechar"
@@ -602,7 +660,9 @@ export default function ClientesPage() {
 
                 <input
                   value={phone}
-                  onChange={(event) => setPhone(formatPhoneInput(event.target.value))}
+                  onChange={(event) =>
+                    setPhone(formatPhoneInput(event.target.value))
+                  }
                   required
                   inputMode="tel"
                   placeholder="(11) 99999-9999"
@@ -620,7 +680,6 @@ export default function ClientesPage() {
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
-                disabled={saving}
                 onClick={() => setModalOpen(false)}
                 className="rounded-xl border border-[var(--dashboard-border)] px-4 py-3 text-sm"
               >
@@ -629,10 +688,9 @@ export default function ClientesPage() {
 
               <button
                 type="submit"
-                disabled={saving}
-                className="rounded-xl bg-[#343434] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#4A4A4A] disabled:opacity-50"
+                className="rounded-xl bg-[#343434] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#4A4A4A]"
               >
-                {saving ? "Salvando..." : "Salvar cliente"}
+                Salvar cliente
               </button>
             </div>
           </form>
@@ -717,7 +775,7 @@ export default function ClientesPage() {
                     >
                       <div className="flex flex-col justify-between gap-2 sm:flex-row">
                         <div>
-                          {appointment.items?.length ? (
+                          {appointment.items.length ? (
                             appointment.items.map((item) => (
                               <div key={item.id} className="mb-2">
                                 <p className="font-semibold">
@@ -725,9 +783,7 @@ export default function ClientesPage() {
                                 </p>
 
                                 <p className="text-sm opacity-70">
-                                  {formatCurrency(
-                                    Number(item.price_snapshot || 0)
-                                  )}
+                                  {formatCurrency(item.price_snapshot)}
                                 </p>
                               </div>
                             ))
@@ -762,7 +818,7 @@ export default function ClientesPage() {
                                 : "opacity-60"
                             }`}
                           >
-                            {appointment.status}
+                            {formatStatus(appointment.status)}
                           </p>
                         </div>
                       </div>

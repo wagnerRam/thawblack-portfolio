@@ -1,50 +1,18 @@
 
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "../../utils/supabase/client";
 
-function LoginForm() {
+export default function LoginPage() {
   const supabase = createClient();
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  const [registrationAvailable, setRegistrationAvailable] = useState(false);
-  const [checkingRegistration, setCheckingRegistration] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-
-    async function checkRegistration() {
-      const { data, error } = await supabase.rpc(
-        "is_second_admin_registration_available"
-      );
-
-      if (!active) return;
-
-      if (error) {
-        console.error("Erro ao verificar primeiro acesso:", error);
-        setRegistrationAvailable(false);
-      } else {
-        setRegistrationAvailable(data === true);
-      }
-
-      setCheckingRegistration(false);
-    }
-
-    checkRegistration();
-
-    return () => {
-      active = false;
-    };
-  }, [supabase]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,12 +73,6 @@ function LoginForm() {
           Acesso administrativo
         </p>
 
-        {searchParams.get("erro") === "sem-permissao" && (
-          <p className="mb-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-400">
-            Você não possui permissão para acessar o painel.
-          </p>
-        )}
-
         {error && (
           <p className="mb-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-400">
             {error}
@@ -158,36 +120,7 @@ function LoginForm() {
             {loading ? "Entrando..." : "Entrar"}
           </button>
         </form>
-
-        {!checkingRegistration && registrationAvailable && (
-          <div className="mt-6 border-t border-white/10 pt-5 text-center">
-            <p className="mb-3 text-sm text-gray-400">
-              Ainda não possui acesso administrativo?
-            </p>
-
-            <Link
-              href="/primeiro-acesso"
-              className="!block w-full rounded-lg border border-green-700 px-4 py-3 text-sm font-semibold !text-white transition hover:bg-green-700 hover:!text-white"
-            >
-              Primeiro acesso
-            </Link>
-          </div>
-        )}
       </div>
     </main>
-  );
-}
-
-export default function LoginPage() {
-  return (
-    <Suspense
-      fallback={
-        <main className="flex min-h-screen items-center justify-center bg-[#101510] text-white">
-          Carregando...
-        </main>
-      }
-    >
-      <LoginForm />
-    </Suspense>
   );
 }
